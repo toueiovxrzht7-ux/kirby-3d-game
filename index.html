@@ -1,0 +1,850 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover, maximum-scale=1.0, user-scalable=no">
+  <meta name="theme-color" content="#111a42">
+  <title>ほしぞらアドベンチャー - 3Dアクション</title>
+  <style>
+    * { box-sizing: border-box; }
+    html, body { margin: 0; width: 100%; height: 100%; overflow: hidden; font-family: "Yu Gothic", system-ui, sans-serif; background: #91d9ff; overscroll-behavior: none; touch-action: none; }
+    canvas { display: block; position: fixed; inset: 0; width: 100vw; height: 100dvh; z-index: 0; touch-action: none; }
+    #hud { position: fixed; top: 14px; left: 14px; z-index: 2; padding: 12px 16px; border-radius: 14px; color: white; background: #24345fc9; line-height: 1.7; min-width: 190px; text-shadow: 0 1px 2px #172342; }
+    #bossHud { display:none; position:fixed; top:14px; left:50%; transform:translateX(-50%); width:min(360px,55vw); z-index:3; color:white; text-align:center; text-shadow:0 1px 3px #222; }
+    #bossBar { height:14px; border:2px solid white; background:#4a263b; border-radius:20px; overflow:hidden; margin-top:5px; }
+    #bossFill { height:100%; width:100%; background:linear-gradient(90deg,#ff6b72,#ffbf63); transition:width .15s; }
+    #message { position:fixed; left:50%; top:18px; transform:translateX(-50%); z-index:3; padding:9px 18px; color:white; background:#24345fc9; border-radius:20px; text-align:center; pointer-events:none; }
+    #help { position:fixed; bottom:12px; left:50%; transform:translateX(-50%); z-index:2; padding:8px 14px; color:white; background:#24345fc9; border-radius:12px; font-size:13px; text-align:center; white-space:normal; width:max-content; max-width:95vw; }
+    #overlay { display:none; position:fixed; inset:0; z-index:5; background:#152342a8; color:white; align-items:center; justify-content:center; text-align:center; }
+    #overlay .panel { background:#263b70ed; border:2px solid #fff8; border-radius:22px; padding:28px 36px; box-shadow:0 12px 40px #15234266; }
+    #overlay h1 { margin:0 0 10px; font-size:clamp(28px,5vw,48px); }
+    #overlay button { border:0; border-radius:999px; padding:12px 28px; margin-top:12px; font-size:16px; font-weight:bold; color:#263b70; background:#ffe36b; cursor:pointer; }
+
+    /* スマートフォン用タッチ操作 */
+    #mobileControls { display:none; position:fixed; z-index:6; left:0; right:0; bottom:max(12px, env(safe-area-inset-bottom)); padding:0 18px; align-items:flex-end; justify-content:space-between; pointer-events:none; user-select:none; -webkit-user-select:none; touch-action:none; }
+    #movePad { width:136px; height:136px; border-radius:50%; border:2px solid #ffffff99; background:#1c2b5b66; box-shadow:0 4px 18px #0004; position:relative; pointer-events:auto; touch-action:none; }
+    #moveKnob { position:absolute; width:58px; height:58px; left:50%; top:50%; margin:-29px 0 0 -29px; border-radius:50%; border:2px solid #fff; background:#dceaffb8; box-shadow:0 2px 8px #0005; transform:translate(0,0); }
+    #actionPad { display:grid; grid-template-columns:repeat(2, minmax(64px, 78px)); gap:8px; align-items:end; pointer-events:none; }
+    #actionPad button { pointer-events:auto; border:1.5px solid #ffffffd9; border-radius:18px; min-height:58px; padding:7px 5px; color:#fff; background:#273b79d9; box-shadow:0 3px 10px #0005; font:700 13px/1.2 "Yu Gothic",system-ui,sans-serif; touch-action:none; -webkit-tap-highlight-color:transparent; }
+    #actionPad button:active { background:#526ec2; transform:scale(.96); }
+    #actionPad .jump { background:#a34c91e8; }
+    #actionPad .inhale { background:#276d9de8; }
+    #actionPad .primary { grid-column:1 / 3; min-height:54px; background:#a64a5de8; }
+    #actionPad .ability { min-height:42px; font-size:12px; background:#315d53e8; }
+    @media (pointer:coarse), (max-width:820px) {
+      #mobileControls { display:flex; }
+      #hud { top:max(7px, env(safe-area-inset-top)); left:7px; min-width:0; padding:7px 10px; border-radius:10px; font-size:12px; line-height:1.5; }
+      #bossHud { top:max(7px, env(safe-area-inset-top)); width:min(270px,48vw); font-size:12px; }
+      #bossBar { height:11px; }
+      #message { top:74px; max-width:94vw; width:max-content; padding:7px 12px; font-size:12px; }
+      #help { display:none; }
+      #overlay .panel { margin:14px; padding:22px 18px; max-width:calc(100vw - 28px); }
+    }
+    @media (max-width:430px) {
+      #movePad { width:116px; height:116px; }
+      #moveKnob { width:50px; height:50px; margin:-25px 0 0 -25px; }
+      #mobileControls { padding-left:12px; padding-right:12px; }
+      #actionPad { grid-template-columns:repeat(2, minmax(58px, 70px)); gap:6px; }
+      #actionPad button { min-height:52px; font-size:12px; border-radius:15px; }
+      #actionPad .primary { min-height:48px; }
+      #actionPad .ability { min-height:38px; }
+    }
+    @media (orientation:landscape) and (max-height:500px) and (pointer:coarse) {
+      #mobileControls { bottom: max(5px, env(safe-area-inset-bottom)); padding-left:12px; padding-right:12px; }
+      #movePad { width:100px; height:100px; }
+      #moveKnob { width:46px; height:46px; margin:-23px 0 0 -23px; }
+      #actionPad { grid-template-columns:repeat(2, 64px); gap:5px; }
+      #actionPad button { min-height:40px; padding:4px; font-size:11px; }
+      #actionPad .primary { min-height:38px; }
+      #actionPad .ability { min-height:32px; }
+      #message { top:45px; }
+    }
+  </style>
+</head>
+<body>
+  <div id="hud">
+    ⭐ スコア：<span id="score">0</span><br>
+    ❤️ HP：<span id="hp">5</span><br>
+    ✨ コピー能力：<span id="ability">なし</span><br>
+    🌟 星：<span id="stars">0</span> / <span id="totalStars">0</span>
+  </div>
+  <div id="bossHud">ボス：ワドルドゥキング<div id="bossBar"><div id="bossFill"></div></div></div>
+  <div id="message">星を集めよう！ 敵を吸い込むとコピー能力を獲得できるよ</div>
+  <div id="help">移動：WASD / 矢印　ジャンプ：Space（空中でもう一度）　吸い込み：J　攻撃：K　扉に入る：K（扉の近く）　能力変更：1 / 2</div>
+  <div id="overlay"><div class="panel"><h1 id="resultTitle">ゲームクリア！</h1><p id="resultText"></p><button onclick="location.reload()">もう一度遊ぶ</button></div></div>
+  <div id="mobileControls" aria-label="スマートフォン用操作">
+    <div id="movePad" aria-label="移動スティック"><div id="moveKnob"></div></div>
+    <div id="actionPad">
+      <button class="jump" id="jumpButton">ジャンプ</button>
+      <button class="inhale" id="inhaleButton">すいこみ</button>
+      <button class="primary" id="attackButton">攻撃 ／ 扉に入る</button>
+      <button class="ability" id="fireButton">🔥 ファイア</button>
+      <button class="ability" id="swordButton">⚔ ソード</button>
+    </div>
+  </div>
+
+  <script type="module">
+    import * as THREE from 'https://cdn.jsdelivr.net/npm/three@0.160.0/build/three.module.js';
+
+    // ステージごとのBGM（ブラウザの自動再生制限により、最初の操作後に再生）
+    const stageBgm = new Audio('./stage-bgm.mp3');
+    stageBgm.loop = true;
+    stageBgm.volume = 0.42;
+    const bossBgm = new Audio('./boss-bgm.mp3');
+    bossBgm.loop = true;
+    bossBgm.volume = 0.48;
+    let stageBgmStarted = false;
+    let bossBgmStarted = false;
+    function startStageBgm() {
+      if (stageBgmStarted || inBossArena) return;
+      stageBgm.play().then(() => { stageBgmStarted = true; }).catch(() => { stageBgmStarted = false; });
+    }
+    function stopStageBgm() {
+      stageBgm.pause();
+      stageBgm.currentTime = 0;
+      stageBgmStarted = false;
+    }
+    function startBossBgm() {
+      if (bossBgmStarted) return;
+      bossBgm.play().then(() => { bossBgmStarted = true; }).catch(() => { bossBgmStarted = false; });
+    }
+    function stopBossBgm() {
+      bossBgm.pause();
+      bossBgm.currentTime = 0;
+      bossBgmStarted = false;
+    }
+
+    // ==========================================
+    // ほしぞらアドベンチャー：ゲームの基本設定
+    // ==========================================
+    const scene = new THREE.Scene();
+    scene.background = new THREE.Color(0x91d9ff);
+    scene.fog = new THREE.Fog(0x91d9ff, 35, 100);
+
+    const mobileViewport = matchMedia('(pointer: coarse)').matches || innerWidth <= 820;
+    const portraitViewport = innerHeight > innerWidth;
+    const camera = new THREE.PerspectiveCamera(mobileViewport ? (portraitViewport ? 74 : 68) : 62, innerWidth / innerHeight, 0.1, 180);
+    camera.position.set(0, mobileViewport ? (portraitViewport ? 10.4 : 8.8) : 8, mobileViewport ? (portraitViewport ? 16.5 : 14.2) : 13);
+    const cameraLook = new THREE.Vector3(0, mobileViewport ? 0.45 : 1.4, mobileViewport ? 2.2 : 3);
+    camera.lookAt(cameraLook);
+
+    const renderer = new THREE.WebGLRenderer({ antialias: true });
+    const touchMode = matchMedia('(pointer: coarse)').matches || innerWidth <= 820;
+    renderer.setSize(innerWidth, innerHeight);
+    renderer.setPixelRatio(Math.min(devicePixelRatio, touchMode ? 1.5 : 2));
+    renderer.shadowMap.enabled = true;
+    renderer.shadowMap.type = THREE.PCFSoftShadowMap;
+    document.body.appendChild(renderer.domElement);
+
+    scene.add(new THREE.HemisphereLight(0xffffff, 0x729b73, 2.0));
+    const sunlight = new THREE.DirectionalLight(0xffffff, 2.1);
+    sunlight.position.set(-10, 18, 9);
+    sunlight.castShadow = true;
+    sunlight.shadow.mapSize.set(touchMode ? 1024 : 2048, touchMode ? 1024 : 2048);
+    scene.add(sunlight);
+
+    const material = (color, roughness = 0.8, emissive = 0x000000) =>
+      new THREE.MeshStandardMaterial({ color, roughness, emissive });
+    const mats = {
+      pink: material(0xff79b7), foot: material(0xf04468), eye: material(0x24243b),
+      white: material(0xffffff), cheek: material(0xff9cba), grass: material(0x79d58a),
+      grass2: material(0x8ce6a0), yellow: material(0xffdf57, 0.5, 0x493500),
+      fire: material(0xff672e, 0.35, 0x8b2100), purple: material(0x9874d8),
+      enemyFoot: material(0xf5bd52), boss: material(0x7153a9), bossDark: material(0x392c64)
+    };
+
+    // 地面とステージ
+    const ground = new THREE.Mesh(new THREE.BoxGeometry(76, 1, 76), mats.grass);
+    ground.position.y = -0.55;
+    ground.receiveShadow = true;
+    scene.add(ground);
+
+    for (let i = 0; i < 100; i++) {
+      const patch = new THREE.Mesh(new THREE.CircleGeometry(0.12 + Math.random() * 0.18, 8),
+        material(Math.random() > 0.5 ? 0x68c97c : 0x91e29a));
+      patch.rotation.x = -Math.PI / 2;
+      patch.position.set((Math.random() - 0.5) * 70, -0.035, (Math.random() - 0.5) * 70);
+      scene.add(patch);
+    }
+
+    const platforms = [];
+    function addPlatform(x, y, z, sx, sz) {
+      const mesh = new THREE.Mesh(new THREE.BoxGeometry(sx, 0.55, sz), mats.grass2);
+      mesh.position.set(x, y, z); mesh.castShadow = true; mesh.receiveShadow = true;
+      scene.add(mesh);
+      platforms.push({ x, y, z, sx, sz });
+    }
+    addPlatform(6, 1.3, -5, 5, 4);
+    addPlatform(13, 2.2, -10, 4, 4);
+    addPlatform(-8, 1.5, -8, 5, 4);
+    addPlatform(-15, 2.4, -14, 4, 4);
+
+    for (let i = 0; i < 22; i++) {
+      const hill = new THREE.Mesh(new THREE.SphereGeometry(3 + Math.random() * 3, 16, 12), material(0x68c982));
+      hill.scale.y = 0.55;
+      hill.position.set((Math.random() - 0.5) * 80, -1.5, -34 - Math.random() * 15);
+      scene.add(hill);
+    }
+
+    // キャラクター（球体を組み合わせたオリジナルのピンクキャラ）
+    function makeHero() {
+      const root = new THREE.Group();
+      const body = new THREE.Mesh(new THREE.SphereGeometry(0.82, 32, 24), mats.pink);
+      body.scale.set(1.05, 0.92, 0.95); body.castShadow = true; root.add(body);
+      for (const x of [-0.25, 0.25]) {
+        const eye = new THREE.Mesh(new THREE.SphereGeometry(0.085, 16, 12), mats.eye);
+        eye.scale.set(0.75, 1.55, 0.45); eye.position.set(x, 0.17, -0.76); root.add(eye);
+        const shine = new THREE.Mesh(new THREE.SphereGeometry(0.027, 10, 8), mats.white);
+        shine.position.set(x - 0.015, 0.205, -0.795); root.add(shine);
+      }
+      for (const x of [-0.48, 0.48]) {
+        const cheek = new THREE.Mesh(new THREE.SphereGeometry(0.105, 14, 10), mats.cheek);
+        cheek.scale.set(1.4, 0.65, 0.35); cheek.position.set(x, -0.12, -0.69); root.add(cheek);
+      }
+      const feet = [], arms = [];
+      for (const x of [-0.48, 0.48]) {
+        const foot = new THREE.Mesh(new THREE.SphereGeometry(0.3, 20, 14), mats.foot);
+        foot.scale.set(1.25, 0.65, 1.35); foot.position.set(x, -0.62, -0.02); foot.castShadow = true; root.add(foot); feet.push(foot);
+      }
+      for (const x of [-0.83, 0.83]) {
+        const arm = new THREE.Mesh(new THREE.SphereGeometry(0.25, 18, 14), mats.pink);
+        arm.position.set(x, -0.12, -0.05); root.add(arm); arms.push(arm);
+      }
+      const mouth = new THREE.Mesh(new THREE.SphereGeometry(0.13, 16, 12), material(0x452039));
+      mouth.scale.set(1.25, 0.72, 0.35); mouth.position.set(0, -0.18, -0.79); mouth.visible = false; root.add(mouth);
+      const hat = new THREE.Group(); hat.position.y = 0.68; hat.visible = false; root.add(hat);
+      const weapon = new THREE.Group(); weapon.position.set(0.78, -0.02, -0.05); weapon.visible = false; root.add(weapon);
+      root.userData = { body, feet, arms, mouth, hat, weapon };
+      scene.add(root);
+      return root;
+    }
+    const player = makeHero();
+    player.position.set(0, 0.9, 5);
+
+    // 敵キャラクター
+    const enemies = [];
+    function makeEnemy(x, z, type = 'normal') {
+      const group = new THREE.Group();
+      const body = new THREE.Mesh(new THREE.SphereGeometry(0.55, 20, 16), type === 'fire' ? material(0xe58a42) : mats.purple);
+      body.castShadow = true; group.add(body);
+      for (const ex of [-0.18, 0.18]) {
+        const eye = new THREE.Mesh(new THREE.SphereGeometry(0.055, 12, 8), mats.eye);
+        eye.position.set(ex, 0.08, -0.49); group.add(eye);
+      }
+      for (const ex of [-0.3, 0.3]) {
+        const foot = new THREE.Mesh(new THREE.SphereGeometry(0.16, 12, 8), mats.enemyFoot);
+        foot.scale.set(1.3, 0.65, 1.2); foot.position.set(ex, -0.45, 0); group.add(foot);
+      }
+      group.position.set(x, 0.58, z); scene.add(group);
+      enemies.push({ group, homeX:x, homeZ:z, phase:Math.random()*6, type, state:'idle', inhale:0 });
+    }
+    makeEnemy(4, -2, 'fire');
+    makeEnemy(-5, -5, 'normal');
+    makeEnemy(10, 5, 'normal');
+    makeEnemy(-13, 4, 'fire');
+
+
+    // ラスボスステージへ続く星の扉（Eキーで入場）
+    const door = new THREE.Group();
+    const doorFrame = new THREE.Mesh(new THREE.TorusGeometry(1.35,0.2,12,40), material(0xffd86a,0.35,0x9b6410));
+    doorFrame.position.y=1.45; door.add(doorFrame);
+    const doorGlow = new THREE.Mesh(new THREE.CircleGeometry(1.17,40), new THREE.MeshBasicMaterial({color:0x8b6cff,transparent:true,opacity:0.78}));
+    doorGlow.position.set(0,1.45,0.03); door.add(doorGlow);
+    const doorStar = new THREE.Mesh(new THREE.OctahedronGeometry(0.35), material(0xfff4a3,0.25,0xffc928)); doorStar.position.set(0,1.45,-0.04); door.add(doorStar);
+    door.position.set(0,0,-29); scene.add(door);
+    door.visible = false; // 中ボス撃破まで出現しない
+    let doorUnlocked = false;
+    let inBossArena = false;
+
+    // 最初のステージの中ボス。撃破するとラスボスへの扉が現れる。
+    function makeMiniBoss() {
+      const root = new THREE.Group();
+      const shell = new THREE.Mesh(new THREE.SphereGeometry(1.05,28,22), material(0x6572a8,0.48,0x171d48));
+      shell.scale.set(1.12,0.95,1); shell.castShadow=true; root.add(shell);
+      const belly = new THREE.Mesh(new THREE.SphereGeometry(0.68,22,16), material(0x9ba9d8,0.55));
+      belly.scale.set(1,0.85,0.42); belly.position.set(0,-0.1,-0.78); root.add(belly);
+      for (const side of [-1,1]) {
+        const horn = new THREE.Mesh(new THREE.ConeGeometry(0.25,0.72,8), material(0xffd66b,0.4,0x493000));
+        horn.position.set(side*0.72,0.78,-0.12); horn.rotation.z=-side*0.55; root.add(horn);
+        const arm = new THREE.Mesh(new THREE.SphereGeometry(0.34,16,12), material(0x4a4d82));
+        arm.position.set(side*1.05,-0.05,-0.05); root.add(arm);
+      }
+      for (const x of [-0.28,0.28]) {
+        const eye = new THREE.Mesh(new THREE.SphereGeometry(0.09,12,10), mats.eye);
+        eye.position.set(x,0.25,-0.91); root.add(eye);
+      }
+      root.position.set(0,1.05,-20); scene.add(root);
+      return {root, hp:100, maxHp:100, active:false, defeated:false, state:'idle', timer:1.2, warning:null, hitFlash:0};
+    }
+    const miniBoss = makeMiniBoss();
+    const miniHud = document.createElement('div');
+    miniHud.id='miniHud'; miniHud.style.cssText='display:none;position:fixed;top:14px;left:50%;transform:translateX(-50%);width:min(340px,55vw);z-index:3;color:white;text-align:center;text-shadow:0 1px 3px #222;';
+    miniHud.innerHTML='中ボス<div style="height:12px;border:2px solid white;background:#352b50;border-radius:20px;overflow:hidden;margin-top:5px"><div id="miniFill" style="height:100%;width:100%;background:linear-gradient(90deg,#ff8b54,#ffda72)"></div></div>';
+    document.body.appendChild(miniHud);
+    function damageMiniBoss(amount) {
+      if (miniBoss.defeated) return;
+      miniBoss.hp=Math.max(0,miniBoss.hp-amount); miniBoss.hitFlash=0.16;
+      $('miniFill').style.width=(miniBoss.hp/miniBoss.maxHp*100)+'%';
+      spawnBurst(miniBoss.root.position,0xffdf8a,7,2.5);
+      if (miniBoss.hp<=0) {
+        miniBoss.defeated=true; scene.remove(miniBoss.root); miniHud.style.display='none';
+        doorUnlocked=true; door.visible=true; door.scale.setScalar(0.15);
+        showMessage('中ボス撃破！ 黒い靄とともに星の扉が現れた！',3600);
+        for(let i=0;i<26;i++){
+          const puff=new THREE.Mesh(new THREE.SphereGeometry(0.22+Math.random()*0.28,10,8),new THREE.MeshBasicMaterial({color:0x171323,transparent:true,opacity:0.72,depthWrite:false}));
+          puff.position.copy(door.position).add(new THREE.Vector3((Math.random()-0.5)*2.2,0.3+Math.random()*1.5,(Math.random()-0.5)*0.5)); scene.add(puff);
+          doorSmoke.push({mesh:puff,life:1.2+Math.random()*1.1,max:2.3,drift:new THREE.Vector3((Math.random()-0.5)*0.45,0.7+Math.random()*0.7,(Math.random()-0.5)*0.25)});
+        }
+      }
+    }
+    const arenaObjects = new THREE.Group(); scene.add(arenaObjects); arenaObjects.visible=false;
+    function enterBossArena(){
+      if(inBossArena) return;
+      stopStageBgm();
+      inBossArena=true;
+      startBossBgm();
+      // 通常ステージを離れ、広い宇宙の円形フィールドへ
+      ground.visible=false; platforms.forEach(()=>{}); door.visible=false;
+      enemies.forEach(enemy=>{ enemy.group.visible=false; });
+      miniBoss.root.visible=false; miniHud.style.display='none';
+      scene.background=new THREE.Color(0x05071e); scene.fog=new THREE.Fog(0x080b2c,55,150);
+      sunlight.intensity=0.35;
+      const floor=new THREE.Mesh(new THREE.CircleGeometry(32,96),new THREE.MeshStandardMaterial({color:0x171c49,metalness:0.55,roughness:0.5,emissive:0x10143d}));
+      floor.rotation.x=-Math.PI/2; floor.position.y=-0.08; floor.receiveShadow=true; arenaObjects.add(floor);
+      const rim=new THREE.Mesh(new THREE.TorusGeometry(31.5,0.32,12,120),new THREE.MeshBasicMaterial({color:0x5c79ff})); rim.rotation.x=Math.PI/2; rim.position.y=0.08; arenaObjects.add(rim);
+      const grid=new THREE.GridHelper(60,30,0x4c63c9,0x252c67); grid.position.y=-0.045; arenaObjects.add(grid);
+      for(let i=0;i<180;i++){
+        const star=new THREE.Mesh(new THREE.SphereGeometry(0.035+Math.random()*0.055,6,6),new THREE.MeshBasicMaterial({color:Math.random()>0.5?0xa9c8ff:0xffffff}));
+        const a=Math.random()*Math.PI*2, r=38+Math.random()*75; star.position.set(Math.cos(a)*r,Math.random()*38-8,Math.sin(a)*r-8); arenaObjects.add(star);
+      }
+      for(let i=0;i<7;i++){
+        const rock=new THREE.Mesh(new THREE.IcosahedronGeometry(0.7+Math.random()*1.5,1),new THREE.MeshStandardMaterial({color:0x34365f,roughness:1}));
+        const a=i/7*Math.PI*2; rock.position.set(Math.cos(a)*25,Math.random()*5+1,Math.sin(a)*25); rock.rotation.set(Math.random(),Math.random(),Math.random()); arenaObjects.add(rock);
+      }
+      player.position.set(0,0.9,17); velocityY=0; grounded=true; jumpsRemaining=2;
+      boss.position.set(0,5,-13); boss.visible=true; bossHP=260; $('bossFill').style.width='100%';
+      $('bossHud').style.display='block'; $('bossHud').firstChild.textContent='ボス：星翼のゼロス';
+      bossActive=true; bossAttackClock=2.0; bossState='idle'; bossStateTime=1.2;
+      showMessage('星の扉の先に、強大な気配が漂っている……！',3200);
+    }
+
+    // 星アイテム
+    const stars = [];
+    function makeStar(x, y, z) {
+      const shape = new THREE.Shape();
+      for (let i = 0; i < 10; i++) {
+        const r = i % 2 === 0 ? 0.48 : 0.22;
+        const a = Math.PI / 2 + i * Math.PI / 5;
+        const px = Math.cos(a) * r, py = Math.sin(a) * r;
+        if (i === 0) shape.moveTo(px, py); else shape.lineTo(px, py);
+      }
+      shape.closePath();
+      const geo = new THREE.ExtrudeGeometry(shape, { depth:0.12, bevelEnabled:true, bevelThickness:0.05, bevelSize:0.04, bevelSegments:2 });
+      const star = new THREE.Mesh(geo, mats.yellow);
+      star.position.set(x,y,z); star.castShadow = true; scene.add(star); stars.push(star);
+    }
+    [[-3,1.1,0],[3,1.1,-7],[8,2.1,-5],[13,3,-10],[-8,2.3,-8],[-15,3.2,-14],
+     [14,1.1,8],[-17,1.1,3],[0,1.1,-18],[21,1.1,-5],[-22,1.1,-18],[5,1.1,18]]
+      .forEach(p => makeStar(...p));
+
+    // ラスボス「星翼のゼロス」：球体の体、正面の赤い単眼、巨大な可動翼
+    function makeBoss() {
+      const root=new THREE.Group();
+      const body=new THREE.Mesh(new THREE.SphereGeometry(1.75,40,32),material(0xeee8f5,0.48,0x17142d)); body.castShadow=true; root.add(body);
+      const face=new THREE.Mesh(new THREE.SphereGeometry(0.78,32,24),material(0x261a39,0.35)); face.scale.set(1,0.78,0.42); face.position.set(0,0.12,-1.48); root.add(face);
+      const eyeSocket=new THREE.Mesh(new THREE.SphereGeometry(0.53,32,24),material(0x120d25,0.2)); eyeSocket.scale.set(1.18,0.86,0.5); eyeSocket.position.set(0,0.22,-1.78); root.add(eyeSocket);
+      const eye=new THREE.Mesh(new THREE.SphereGeometry(0.36,32,24),new THREE.MeshBasicMaterial({color:0xff102e})); eye.scale.set(1.15,0.8,0.55); eye.position.set(0,0.22,-2.02); root.add(eye);
+      const pupil=new THREE.Mesh(new THREE.SphereGeometry(0.16,24,16),new THREE.MeshBasicMaterial({color:0xffd5d9})); pupil.position.set(0,0.22,-2.19); root.add(pupil);
+      const glow=new THREE.PointLight(0xff173d,2.5,9); glow.position.set(0,0.2,-2.3); root.add(glow);
+      const wings=[];
+      for(const side of [-1,1]){
+        const pivot=new THREE.Group(); pivot.position.set(side*1.28,0.25,0.1); root.add(pivot);
+        const wing=new THREE.Group(); wing.scale.x=side; pivot.add(wing);
+        const upper=new THREE.Mesh(new THREE.SphereGeometry(1,24,16),material(0x332b62,0.5,0x100d2b)); upper.scale.set(1.15,0.42,0.55); upper.position.set(side*0.82,0.45,0.12); upper.rotation.z=side*-0.35; wing.add(upper);
+        const featherMat=material(0x51458b,0.55,0x171039);
+        for(let j=0;j<4;j++){
+          const feather=new THREE.Mesh(new THREE.ConeGeometry(0.38,2.25-j*0.18,8),featherMat);
+          feather.position.set(side*(0.7+j*0.38),0.35-j*0.23,0.05+j*0.06); feather.rotation.z=-Math.PI/2+0.18; feather.rotation.x=0.12; wing.add(feather);
+        }
+        const edge=new THREE.Mesh(new THREE.TorusGeometry(1.05,0.055,8,24,Math.PI*0.9),material(0xb6a6ff,0.3,0x5141a0)); edge.position.set(side*0.85,0.42,-0.18); edge.rotation.z=side*0.25; wing.add(edge);
+        wings.push({pivot,side});
+      }
+      root.userData={body,eye,pupil,glow,wings};
+      root.position.set(0,5,-13); root.rotation.y=Math.PI; scene.add(root); return root;
+    }
+    const boss=makeBoss(); boss.visible=false;
+    let bossHP=260, bossActive=false, bossDefeated=false, bossAttackClock=2;
+    let bossState='idle', bossStateTime=1.2, bossAttackDir=new THREE.Vector3(0,0,1), bossBeam=null, bossWarning=null;
+    const bossProjectiles=[];
+
+    function makeBeamVisual(color, radius, length){
+      const mesh=new THREE.Mesh(new THREE.CylinderGeometry(radius,radius,length,24,1,true),new THREE.MeshBasicMaterial({color,transparent:true,opacity:0.88,side:THREE.DoubleSide,blending:THREE.AdditiveBlending,depthWrite:false}));
+      return mesh;
+    }
+    function clearBossTelegraph(){ if(bossWarning){scene.remove(bossWarning);bossWarning=null;} }
+    function startBossAttack(){
+      const useBeam=Math.random()<0.42;
+      bossStateTime=useBeam?1.35:1.05;
+      bossAttackDir.copy(player.position).sub(boss.position); bossAttackDir.y=0; bossAttackDir.normalize();
+      boss.rotation.y=Math.atan2(-bossAttackDir.x,-bossAttackDir.z);
+      if(useBeam){
+        const eyeOrigin=boss.position.clone().add(new THREE.Vector3(0,0.2,0));
+        bossAttackDir.copy(player.position).sub(eyeOrigin).normalize(); // 照準時に決めた三次元方向を発射中も固定
+        bossState='beam_aim';
+        const points=[boss.position.clone().add(new THREE.Vector3(0,0.2,0)),boss.position.clone().addScaledVector(bossAttackDir,27).add(new THREE.Vector3(0,0.2,0))];
+        const geo=new THREE.BufferGeometry().setFromPoints(points);
+        bossWarning=new THREE.Line(geo,new THREE.LineBasicMaterial({color:0xff183d,transparent:true,opacity:0.95})); scene.add(bossWarning);
+        showMessage('危険！ 赤い照準線から離れろ！',1500);
+      } else {
+        bossState='melee_telegraph';
+        const warn=new THREE.Mesh(new THREE.CircleGeometry(5.8,48),new THREE.MeshBasicMaterial({color:0xff173d,transparent:true,opacity:0.28,side:THREE.DoubleSide,depthWrite:false}));
+        warn.rotation.x=-Math.PI/2; warn.position.copy(boss.position).addScaledVector(bossAttackDir,4.8); warn.position.y=0.035; warn.rotation.z=Math.atan2(bossAttackDir.x,bossAttackDir.z); scene.add(warn); bossWarning=warn;
+        showMessage('翼が大きく振りかぶられた！ 赤い範囲から逃げろ！',1600);
+      }
+    }
+    function damagePlayer(amount=1, message='攻撃を受けた！'){
+      if(invincible>0) return;
+      hp=Math.max(0,hp-amount); $('hp').textContent=hp; invincible=1.35; showMessage(message);
+      if(hp<=0) endGame(false);
+    }
+    // UI・ゲーム状態
+    const $ = id => document.getElementById(id);
+    let score = 0, hp = 5, ability = 'none', starsCollected = 0;
+    $('totalStars').textContent = stars.length;
+    const keys = {};
+    addEventListener('keydown', e => {
+      startStageBgm();
+      keys[e.code] = true;
+      if (['Space','ArrowUp','ArrowDown','ArrowLeft','ArrowRight'].includes(e.code)) e.preventDefault();
+      if (e.code === 'Digit1') setAbility('fire');
+      if (e.code === 'Digit2') setAbility('sword');
+    });
+    addEventListener('keyup', e => keys[e.code] = false);
+    addEventListener('pointerdown', startStageBgm, { once: true });
+
+    function performPrimaryAction() {
+      const nearDoor = doorUnlocked && !inBossArena && player.position.distanceTo(door.position.clone().add(new THREE.Vector3(0,1,0))) < 3.2;
+      if (nearDoor) enterBossArena(); else attack();
+    }
+
+    // 仮想スティック：画面左側をドラッグして移動
+    const movePad = $('movePad'), moveKnob = $('moveKnob');
+    let stickPointerId = null;
+    let mobileJumpQueued = false;
+    function clearStick() {
+      stickPointerId = null;
+      moveKnob.style.transform = 'translate(0px, 0px)';
+      keys.KeyW = keys.KeyA = keys.KeyS = keys.KeyD = false;
+    }
+    function moveStick(e) {
+      const rect = movePad.getBoundingClientRect();
+      const cx = rect.left + rect.width / 2, cy = rect.top + rect.height / 2;
+      const max = rect.width * 0.31;
+      let dx = e.clientX - cx, dy = e.clientY - cy;
+      const length = Math.hypot(dx, dy);
+      if (length > max) { dx = dx / length * max; dy = dy / length * max; }
+      moveKnob.style.transform = `translate(${dx}px, ${dy}px)`;
+      const threshold = max * 0.22;
+      keys.KeyA = dx < -threshold; keys.KeyD = dx > threshold;
+      keys.KeyW = dy < -threshold; keys.KeyS = dy > threshold;
+    }
+    movePad.addEventListener('pointerdown', e => {
+      e.preventDefault(); startStageBgm(); stickPointerId = e.pointerId;
+      movePad.setPointerCapture(e.pointerId); moveStick(e);
+    });
+    movePad.addEventListener('pointermove', e => { if (e.pointerId === stickPointerId) { e.preventDefault(); moveStick(e); } });
+    movePad.addEventListener('pointerup', e => { if (e.pointerId === stickPointerId) clearStick(); });
+    movePad.addEventListener('pointercancel', clearStick);
+    function bindHoldButton(id, key) {
+      const button = $(id);
+      button.addEventListener('pointerdown', e => { e.preventDefault(); startStageBgm(); keys[key] = true; if (key === 'Space') mobileJumpQueued = true; button.setPointerCapture(e.pointerId); });
+      const release = e => { keys[key] = false; };
+      button.addEventListener('pointerup', release);
+      button.addEventListener('pointercancel', release);
+      button.addEventListener('lostpointercapture', release);
+      button.addEventListener('contextmenu', e => e.preventDefault());
+    }
+    bindHoldButton('jumpButton', 'Space');
+    bindHoldButton('inhaleButton', 'KeyJ');
+    $('attackButton').addEventListener('pointerdown', e => { e.preventDefault(); startStageBgm(); performPrimaryAction(); });
+    $('fireButton').addEventListener('pointerdown', e => { e.preventDefault(); startStageBgm(); setAbility('fire'); });
+    $('swordButton').addEventListener('pointerdown', e => { e.preventDefault(); startStageBgm(); setAbility('sword'); });
+
+    // コピー能力ごとの帽子・武器。能力のシルエットが遠目にも分かるようにする
+    function buildAbilityLook(next) {
+      const { hat, weapon } = player.userData;
+      hat.clear(); weapon.clear(); hat.userData.flame = null;
+      hat.visible = next !== 'none'; weapon.visible = next === 'sword';
+      if (next === 'fire') {
+        const red = material(0xe94335, 0.55), orange = material(0xff8a32, 0.4, 0x8a2600), gold = material(0xffdf62, 0.45, 0x6b3900);
+        const cap = new THREE.Mesh(new THREE.SphereGeometry(0.55, 24, 16), red);
+        cap.scale.set(1.08, 0.62, 0.92); cap.position.y = 0.02; hat.add(cap);
+        const brim = new THREE.Mesh(new THREE.TorusGeometry(0.48, 0.075, 8, 24), gold);
+        brim.rotation.x = Math.PI/2; brim.position.y = -0.12; hat.add(brim);
+        const flame = new THREE.Group(); flame.position.set(0,0.32,0); hat.add(flame);
+        const f1 = new THREE.Mesh(new THREE.ConeGeometry(0.24,0.72,9), orange); f1.position.y=0.2; flame.add(f1);
+        const f2 = new THREE.Mesh(new THREE.ConeGeometry(0.13,0.48,9), gold); f2.position.set(0.02,0.22,-0.04); flame.add(f2);
+        hat.userData.flame = flame;
+      } else if (next === 'sword') {
+        const green = material(0x279b55,0.65), darkGreen = material(0x17683d), gold = material(0xffd84d,0.4,0x594000);
+        const cap = new THREE.Mesh(new THREE.SphereGeometry(0.56,24,16), green); cap.scale.set(1.08,0.62,0.94); cap.position.y=0.02; hat.add(cap);
+        const brim = new THREE.Mesh(new THREE.CylinderGeometry(0.52,0.48,0.13,24), darkGreen); brim.position.y=-0.13; hat.add(brim);
+        const tail = new THREE.Mesh(new THREE.ConeGeometry(0.19,0.65,8), green); tail.position.set(-0.28,-0.12,0.13); tail.rotation.z=0.65; hat.add(tail);
+        const starShape = new THREE.Shape();
+        for(let i=0;i<10;i++){const r=i%2===0?0.19:0.085,a=Math.PI/2+i*Math.PI/5,x=Math.cos(a)*r,y=Math.sin(a)*r;if(i===0)starShape.moveTo(x,y);else starShape.lineTo(x,y);} starShape.closePath();
+        const star = new THREE.Mesh(new THREE.ExtrudeGeometry(starShape,{depth:0.035,bevelEnabled:true,bevelThickness:0.02,bevelSize:0.015,bevelSegments:1}),gold);
+        star.position.set(0,0.02,-0.51); hat.add(star);
+        const blade = new THREE.Mesh(new THREE.BoxGeometry(0.16,0.92,0.075), material(0xd9f5ff,0.25,0x527c9a)); blade.position.y=0.58; weapon.add(blade);
+        const tip = new THREE.Mesh(new THREE.ConeGeometry(0.105,0.28,4), material(0xf4ffff,0.2)); tip.position.y=1.18; weapon.add(tip);
+        const guard = new THREE.Mesh(new THREE.BoxGeometry(0.48,0.11,0.14), gold); guard.position.y=0.1; weapon.add(guard);
+        const grip = new THREE.Mesh(new THREE.CylinderGeometry(0.07,0.07,0.38,10), material(0x8c563a)); grip.position.y=-0.12; weapon.add(grip);
+        const pommel = new THREE.Mesh(new THREE.SphereGeometry(0.11,12,10), gold); pommel.position.y=-0.34; weapon.add(pommel);
+      }
+    }
+    function setAbility(next) {
+      ability = next;
+      buildAbilityLook(next);
+      $('ability').textContent = next === 'fire' ? 'ファイア' : next === 'sword' ? 'ソード' : 'なし';
+      if (next !== 'none') {
+        // コピー成立時に星と光のリングが弾ける
+        spawnBurst(player.position.clone().add(new THREE.Vector3(0,0.6,0)), next === 'fire' ? 0xff7138 : 0x8ce8a5, 18);
+        const ringMat = material(0xfff1a0,0.3,0xffd34e); ringMat.transparent = true;
+        const ring = new THREE.Mesh(new THREE.TorusGeometry(0.9,0.055,8,32), ringMat);
+        ring.position.copy(player.position).add(new THREE.Vector3(0,0.25,0)); ring.rotation.x=Math.PI/2; scene.add(ring);
+        abilityRings.push({mesh:ring,life:0.55});
+      }
+      showMessage(next === 'fire' ? '🔥 ファイア！ 炎の帽子をコピー！' : next === 'sword' ? '⚔️ ソード！ 剣士の帽子をコピー！' : 'コピー能力なし');
+    }
+    let messageTimer;
+    function showMessage(text, ms = 1700) {
+      $('message').textContent = text;
+      clearTimeout(messageTimer);
+      messageTimer = setTimeout(() => $('message').textContent = '星を集めよう！ 敵を吸い込むとコピー能力を獲得できるよ', ms);
+    }
+    function endGame(win) {
+      stopStageBgm();
+      stopBossBgm();
+      $('overlay').style.display = 'flex';
+      $('resultTitle').textContent = win ? 'ゲームクリア！' : 'ゲームオーバー';
+      $('resultText').textContent = win ? `ボスをたおした！ 最終スコア：${score}` : `もう一度チャレンジしてみよう！ スコア：${score}`;
+      stopped = true;
+    }
+    let stopped = false, velocityY = 0, grounded = false, invincible = 0, jumpsRemaining = 2;
+    let inhaleActive = false, inhaleClock = 0, attackCooldown = 0;
+    const clock = new THREE.Clock();
+    const forward = new THREE.Vector3(), right = new THREE.Vector3(), move = new THREE.Vector3();
+
+    // キラキラ・炎・星の粒子エフェクト
+    const particles = [], abilityRings = [], doorSmoke = [];
+    function spawnBurst(position, color, count=12, speed=4) {
+      for(let i=0;i<count;i++){
+        const mesh=new THREE.Mesh(new THREE.SphereGeometry(0.07+Math.random()*0.07,8,6),new THREE.MeshBasicMaterial({color,transparent:true}));
+        mesh.position.copy(position); scene.add(mesh);
+        const dir=new THREE.Vector3(Math.random()-0.5,Math.random()*1.2,Math.random()-0.5).normalize();
+        particles.push({mesh,velocity:dir.multiplyScalar(speed*(0.45+Math.random()*0.8)),life:0.45+Math.random()*0.45,max:0.9});
+      }
+    }
+    const projectiles = [];
+    function fireProjectile() {
+      const orb = new THREE.Group();
+      const core = new THREE.Mesh(new THREE.SphereGeometry(0.25,16,12), material(0xffe56a,0.25,0xff8a16)); orb.add(core);
+      const flame = new THREE.Mesh(new THREE.ConeGeometry(0.27,0.62,10), material(0xff542e,0.3,0xff2600)); flame.rotation.x=-Math.PI/2; flame.position.z=0.35; orb.add(flame);
+      const glow = new THREE.PointLight(0xff6a20,1.5,3); orb.add(glow);
+      const dir = new THREE.Vector3(0,0,-1).applyQuaternion(player.quaternion).normalize();
+      orb.position.copy(player.position).add(new THREE.Vector3(0,0.15,0)).addScaledVector(dir,1);
+      scene.add(orb); projectiles.push({ mesh:orb, dir, life:2.2, damage:12, age:0 });
+      spawnBurst(orb.position,0xffb13b,5,1.6);
+    }
+    function swordAttack() {
+      const slash = new THREE.Group();
+      const arc = new THREE.Mesh(new THREE.TorusGeometry(1.25,0.12,10,32,Math.PI*1.45), material(0xd8fbff,0.22,0x5acfff));
+      arc.rotation.set(0,0,Math.PI/2); slash.add(arc);
+      const glint = new THREE.Mesh(new THREE.SphereGeometry(0.17,12,8), material(0xffffff,0.15,0xffffff)); glint.position.set(0.85,0.25,0); slash.add(glint);
+      slash.position.copy(player.position).add(new THREE.Vector3(0,0.15,0)); slash.rotation.y=player.rotation.y; scene.add(slash);
+      spawnBurst(player.position.clone().add(new THREE.Vector3(0,0.2,0)),0xb9f5ff,12,3);
+      setTimeout(() => scene.remove(slash), 260);
+      for (const enemy of [...enemies]) {
+        if (enemy.group.position.distanceTo(player.position) < 2.4) removeEnemy(enemy, true);
+      }
+      if (miniBoss.active && !miniBoss.defeated && miniBoss.root.position.distanceTo(player.position) < 4.8) damageMiniBoss(18);
+      if (bossActive && !bossDefeated && boss.position.distanceTo(player.position) < 4.8) damageBoss(18);
+    }
+    function attack() {
+      if (attackCooldown > 0) return;
+      attackCooldown = 0.42;
+      if (ability === 'fire') fireProjectile();
+      else if (ability === 'sword') swordAttack();
+      else showMessage('敵を吸い込んでコピー能力を手に入れよう！');
+    }
+    function damageBoss(amount) {
+      if (bossDefeated) return;
+      bossHP = Math.max(0, bossHP - amount);
+      $('bossFill').style.width = (bossHP / 260 * 100) + '%';
+      boss.scale.setScalar(1 + Math.random() * 0.07);
+      if (bossHP <= 0) {
+        bossDefeated = true; stopBossBgm(); scene.remove(boss);
+        $('bossHud').style.display = 'none';
+        score += 500; $('score').textContent = score;
+        showMessage('🎉 ボスをたおした！ ゲームクリア！', 5000);
+        setTimeout(() => endGame(true), 900);
+      }
+    }
+    function removeEnemy(enemy, byAttack = false) {
+      scene.remove(enemy.group);
+      const index = enemies.indexOf(enemy);
+      if (index >= 0) enemies.splice(index,1);
+      score += byAttack ? 15 : 25;
+      $('score').textContent = score;
+      if (!byAttack) {
+        setAbility(enemy.type === 'fire' ? 'fire' : 'sword');
+        showMessage('敵を飲み込んだ！ コピー能力をゲット！');
+      }
+    }
+
+    function update(dt, elapsed) {
+      if (stopped) return;
+      attackCooldown = Math.max(0, attackCooldown - dt);
+      invincible = Math.max(0, invincible - dt);
+
+      camera.getWorldDirection(forward); forward.y = 0; forward.normalize();
+      right.crossVectors(forward, new THREE.Vector3(0,1,0)).normalize();
+      move.set(0,0,0);
+      if (keys.KeyW || keys.ArrowUp) move.add(forward);
+      if (keys.KeyS || keys.ArrowDown) move.sub(forward);
+      if (keys.KeyD || keys.ArrowRight) move.add(right);
+      if (keys.KeyA || keys.ArrowLeft) move.sub(right);
+      const moving = move.lengthSq() > 0;
+      if (moving) {
+        move.normalize();
+        player.position.addScaledVector(move, 8.2 * dt);
+        player.rotation.y = Math.atan2(-move.x,-move.z);
+      }
+
+      const jumpRequested = (keys.Space && !keys._spaceLatch) || mobileJumpQueued;
+      mobileJumpQueued = false;
+      if (jumpRequested && jumpsRemaining > 0) { velocityY = jumpsRemaining === 2 ? 8.5 : 7.7; grounded = false; jumpsRemaining--; player.userData.body.scale.set(1.13,0.78,0.92); }
+      keys._spaceLatch = !!keys.Space;
+      velocityY -= 20 * dt;
+      player.position.y += velocityY * dt;
+      if (player.position.y <= 0.9) { player.position.y=0.9; velocityY=0; grounded=true; jumpsRemaining=2; }
+      if (velocityY <= 0) for (const p of platforms) {
+        const within = Math.abs(player.position.x-p.x)<p.sx/2+0.45 && Math.abs(player.position.z-p.z)<p.sz/2+0.45;
+        const top = p.y+0.275;
+        if (within && player.position.y>top && player.position.y+velocityY*dt<=top+0.08) {
+          player.position.y=top; velocityY=0; grounded=true; jumpsRemaining=2;
+        }
+      }
+      player.position.x = THREE.MathUtils.clamp(player.position.x,inBossArena?-28:-34,inBossArena?28:34);
+      player.position.z = THREE.MathUtils.clamp(player.position.z,inBossArena?-27:-34,inBossArena?27:34);
+      // カービィらしい歩行・ジャンプの squash & stretch
+      const pose = player.userData;
+      if (grounded && moving) {
+        const walk = elapsed * 12.5;
+        pose.feet[0].rotation.x = Math.sin(walk) * 0.48;
+        pose.feet[1].rotation.x = -Math.sin(walk) * 0.48;
+        pose.arms[0].rotation.z = Math.sin(walk) * 0.22;
+        pose.arms[1].rotation.z = -Math.sin(walk) * 0.22;
+        player.position.y = 0.9 + Math.abs(Math.sin(walk*2))*0.09;
+        pose.body.scale.set(1.05,0.92 + Math.abs(Math.sin(walk*2))*0.045,0.95);
+      } else if (!grounded) {
+        pose.feet[0].rotation.x = -0.42; pose.feet[1].rotation.x = -0.42;
+        pose.arms[0].rotation.z = 0.48; pose.arms[1].rotation.z = -0.48;
+        pose.body.scale.set(0.94,1.08,0.96);
+      } else {
+        pose.feet[0].rotation.x *= 0.72; pose.feet[1].rotation.x *= 0.72;
+        pose.arms[0].rotation.z *= 0.72; pose.arms[1].rotation.z *= 0.72;
+        pose.body.scale.lerp(new THREE.Vector3(1.05,0.92,0.95),0.25);
+        player.position.y = 0.9;
+      }
+      if (pose.hat.userData.flame) pose.hat.userData.flame.scale.y = 0.9 + Math.sin(elapsed*13)*0.13;
+      pose.weapon.rotation.z = ability === 'sword' ? (moving ? Math.sin(elapsed*11)*0.12 : -0.12) : 0;
+      pose.mouth.visible = inhaleActive;
+      pose.mouth.scale.x = inhaleActive ? 1.4 + Math.sin(elapsed*18)*0.18 : 1.25;
+
+      // コピー時のリングと粒子を更新
+      for(let i=abilityRings.length-1;i>=0;i--){const r=abilityRings[i];r.life-=dt;r.mesh.scale.multiplyScalar(1+dt*3.5);r.mesh.material.opacity=Math.max(0,r.life/0.55);if(r.life<=0){scene.remove(r.mesh);abilityRings.splice(i,1);}}
+      for(let i=particles.length-1;i>=0;i--){const p=particles[i];p.life-=dt;p.mesh.position.addScaledVector(p.velocity,dt);p.velocity.y-=4*dt;p.mesh.scale.multiplyScalar(0.985);p.mesh.material.opacity=Math.max(0,p.life/p.max);if(p.life<=0){scene.remove(p.mesh);particles.splice(i,1);}}
+
+      // 星の回収
+      for (let i=stars.length-1;i>=0;i--) {
+        const s=stars[i]; s.rotation.y += dt*2.2; s.rotation.z=Math.sin(elapsed*2+i)*0.12;
+        if (s.position.distanceTo(player.position)<1.25) {
+          scene.remove(s); stars.splice(i,1); starsCollected++; score+=10;
+          $('score').textContent=score; $('stars').textContent=starsCollected;
+          showMessage('⭐ 星をゲット！ +10');
+        }
+      }
+
+      if (doorUnlocked && !inBossArena) {
+        door.scale.lerp(new THREE.Vector3(1,1,1),1-Math.exp(-5*dt));
+        door.rotation.y=Math.sin(elapsed*1.3)*0.12; doorStar.rotation.y+=dt*2.4; doorStar.position.y=1.45+Math.sin(elapsed*2.5)*0.12;
+      }
+      const nearDoor = doorUnlocked && !inBossArena && player.position.distanceTo(door.position.clone().add(new THREE.Vector3(0,1,0)))<3.2;
+      if (nearDoor) $('message').textContent='扉の近くで K を押すと入れるよ';
+      // 黒い靄は上昇しながら薄く広がる
+      for(let i=doorSmoke.length-1;i>=0;i--){const puff=doorSmoke[i];puff.life-=dt;puff.mesh.position.addScaledVector(puff.drift,dt);puff.mesh.scale.multiplyScalar(1+dt*0.45);puff.mesh.material.opacity=Math.max(0,0.72*(puff.life/puff.max));if(puff.life<=0){scene.remove(puff.mesh);doorSmoke.splice(i,1);}}
+      
+
+      // Jキーを押している間、前方の敵を吸い込む
+      const facing = new THREE.Vector3(0,0,-1).applyQuaternion(player.quaternion);
+      if (keys.KeyJ) {
+        inhaleActive = true; inhaleClock += dt;
+        if (Math.random() < 0.38) { const puff = new THREE.Mesh(new THREE.SphereGeometry(0.07,8,6), new THREE.MeshBasicMaterial({color:0xffffff,transparent:true,opacity:0.65})); const front = new THREE.Vector3(0,0,-1).applyQuaternion(player.quaternion); puff.position.copy(player.position).addScaledVector(front,0.9+Math.random()*0.35).add(new THREE.Vector3((Math.random()-0.5)*0.35,(Math.random()-0.5)*0.35,0)); scene.add(puff); particles.push({mesh:puff,velocity:front.multiplyScalar(-2.2),life:0.35,max:0.35}); }
+        for (const enemy of [...enemies]) {
+          const toEnemy = enemy.group.position.clone().sub(player.position);
+          const distance = toEnemy.length();
+          if (distance < 6 && facing.dot(toEnemy.normalize()) > 0.05) {
+            enemy.state = 'inhaling'; enemy.inhale += dt;
+            enemy.group.position.lerp(player.position.clone().add(new THREE.Vector3(0,0.15,0)), Math.min(1,dt*3.2));
+            enemy.group.scale.multiplyScalar(Math.max(0.88,1-dt*0.8));
+            if (distance < 1.0 || enemy.inhale > 1.5) removeEnemy(enemy);
+          }
+        }
+      } else { inhaleActive=false; inhaleClock=0; }
+
+      // 敵の移動と接触ダメージ
+      for (const enemy of enemies) {
+        if (inBossArena) continue;
+        if (enemy.state !== 'inhaling') {
+          enemy.group.position.x = enemy.homeX + Math.sin(elapsed*0.8+enemy.phase)*0.8;
+          enemy.group.position.z = enemy.homeZ + Math.cos(elapsed*0.7+enemy.phase)*0.6;
+          enemy.group.position.y = 0.58 + Math.sin(elapsed*3+enemy.phase)*0.06;
+        }
+        // 吸い込み中の敵は接触ダメージ判定を完全に無効化する
+        if (enemy.state !== 'inhaling' && enemy.group.position.distanceTo(player.position)<1.25 && invincible<=0) {
+          hp--; $('hp').textContent=hp; invincible=1.2;
+          player.position.x += player.position.x < enemy.group.position.x ? -1 : 1;
+          showMessage('敵にぶつかった！ HP -1');
+          if (hp<=0) endGame(false);
+        }
+      }
+
+      // 中ボスAI：プレイヤーが近づくと起動し、予兆後に正面へ突進する
+      if (!inBossArena && !miniBoss.defeated) {
+        const dist=miniBoss.root.position.distanceTo(player.position);
+        if (dist<13) { miniBoss.active=true; miniHud.style.display='block'; }
+        if (miniBoss.active) {
+          miniBoss.timer-=dt;
+          miniBoss.root.position.y=1.05+Math.sin(elapsed*2.4)*0.09;
+          miniBoss.root.rotation.y=Math.atan2(-(player.position.x-miniBoss.root.position.x),-(player.position.z-miniBoss.root.position.z));
+          if (miniBoss.state==='idle' && miniBoss.timer<=0) {
+            miniBoss.state='windup'; miniBoss.timer=0.8;
+            const warn=new THREE.Mesh(new THREE.CircleGeometry(2.5,32),new THREE.MeshBasicMaterial({color:0xff294f,transparent:true,opacity:0.34,side:THREE.DoubleSide,depthWrite:false}));
+            warn.rotation.x=-Math.PI/2; warn.position.set(miniBoss.root.position.x,0.04,miniBoss.root.position.z-1.8); scene.add(warn); miniBoss.warning=warn;
+            showMessage('中ボスが突進を構えた！ 距離を取ろう！',1200);
+          } else if (miniBoss.state==='windup') {
+            miniBoss.root.scale.set(1.08,0.92,1.08);
+            if(miniBoss.timer<=0){miniBoss.state='charge';miniBoss.timer=0.35;if(miniBoss.warning){scene.remove(miniBoss.warning);miniBoss.warning=null;}
+              const dir=player.position.clone().sub(miniBoss.root.position);dir.y=0;dir.normalize();miniBoss.root.position.addScaledVector(dir,2.2);
+              if(miniBoss.root.position.distanceTo(player.position)<2.6) damagePlayer(1,'中ボスの突進を受けた！');
+            }
+          } else if (miniBoss.state==='charge') {
+            miniBoss.timer-=dt; miniBoss.root.scale.lerp(new THREE.Vector3(1,1,1),0.2);
+            if(miniBoss.timer<=0){miniBoss.state='idle';miniBoss.timer=1.7;}
+          }
+          if(miniBoss.hitFlash>0){miniBoss.hitFlash-=dt;miniBoss.root.scale.setScalar(1.08);} else if(miniBoss.state!=='windup') miniBoss.root.scale.lerp(new THREE.Vector3(1,1,1),0.18);
+        }
+      }
+
+      // ファイア弾の移動・命中
+      for (let i=projectiles.length-1;i>=0;i--) {
+        const p=projectiles[i]; p.mesh.position.addScaledVector(p.dir,18*dt); p.life-=dt; p.age=(p.age||0)+dt; p.mesh.rotation.z += dt*7; if(Math.random()<0.7) spawnBurst(p.mesh.position,0xff8735,1,0.45);
+        let hit=false;
+        for (const enemy of [...enemies]) if (p.mesh.position.distanceTo(enemy.group.position)<0.8) { removeEnemy(enemy,true); hit=true; break; }
+        if (!hit && miniBoss.active && !miniBoss.defeated && p.mesh.position.distanceTo(miniBoss.root.position)<1.5) { damageMiniBoss(12); hit=true; }
+        if (!hit && bossActive && !bossDefeated && p.mesh.position.distanceTo(boss.position)<1.8) { damageBoss(12); hit=true; }
+        if (hit || p.life<=0) { scene.remove(p.mesh); projectiles.splice(i,1); }
+      }
+
+      // ラスボスAI：予兆→大振りの翼攻撃／照準→固定方向ビーム
+      if(bossActive && !bossDefeated){
+        const ud=boss.userData;
+        ud.body.scale.set(1+Math.sin(elapsed*2.1)*0.018,1+Math.sin(elapsed*2.1+0.7)*0.025,1+Math.sin(elapsed*2.1)*0.018);
+        ud.eye.material.color.setHex((bossState==='beam_aim'||bossState==='beam_fire')?0xff001e:0xd90d32);
+        ud.glow.intensity=(bossState==='beam_aim'||bossState==='beam_fire')?4.5:2.1;
+        if(bossState==='idle'){
+          boss.position.y=5+Math.sin(elapsed*1.5)*0.28;
+          ud.wings.forEach(w=>{w.pivot.rotation.z=w.side*(0.12+Math.sin(elapsed*1.8)*0.08);w.pivot.rotation.x=Math.sin(elapsed*1.3)*0.06;});
+          bossStateTime-=dt; if(bossStateTime<=0) startBossAttack();
+        } else if(bossState==='melee_telegraph'){
+          bossStateTime-=dt; const t=1-bossStateTime/1.05;
+          boss.position.y=5+Math.sin(t*Math.PI)*0.8;
+          ud.wings.forEach(w=>{w.pivot.rotation.z=w.side*(0.25+t*0.9);w.pivot.rotation.x=-0.25*t;});
+          if(bossStateTime<=0){bossState='melee_swing';bossStateTime=0.48;clearBossTelegraph();spawnBurst(boss.position,0xff294f,24,5);
+            const toPlayer=player.position.clone().sub(boss.position);toPlayer.y=0;const forwardBoss=bossAttackDir.clone().setY(0).normalize();
+            const dist=toPlayer.length(); if(dist<9 && forwardBoss.dot(toPlayer.normalize())>0.35) damagePlayer(1,'巨大な翼の一撃を受けた！');
+          }
+        } else if(bossState==='melee_swing'){
+          bossStateTime-=dt; const t=1-bossStateTime/0.48;
+          ud.wings.forEach(w=>{w.pivot.rotation.z=w.side*(1.15-t*2.15);w.pivot.rotation.x=0.45*Math.sin(t*Math.PI);});
+          boss.position.y=5-Math.sin(t*Math.PI)*0.65;
+          if(bossStateTime<=0){bossState='recovery';bossStateTime=0.8;}
+        } else if(bossState==='beam_aim'){
+          bossStateTime-=dt; ud.wings.forEach(w=>{w.pivot.rotation.z=w.side*(0.35+Math.sin(elapsed*20)*0.025);});
+          if(bossWarning){const pos=boss.position.clone().add(new THREE.Vector3(0,0.2,0));bossWarning.geometry.setFromPoints([pos,pos.clone().addScaledVector(bossAttackDir,29)]);}
+          if(bossStateTime<=0){clearBossTelegraph();bossState='beam_fire';bossStateTime=2.0;
+            const start=boss.position.clone().addScaledVector(bossAttackDir,1.8).add(new THREE.Vector3(0,0.2,0));
+            bossBeam=makeBeamVisual(0xff1838,1.15,28); bossBeam.position.copy(start).addScaledVector(bossAttackDir,14); bossBeam.quaternion.setFromUnitVectors(new THREE.Vector3(0,1,0),bossAttackDir); scene.add(bossBeam);
+            const core=makeBeamVisual(0xffb2c2,0.42,28); core.position.copy(bossBeam.position); core.quaternion.copy(bossBeam.quaternion); core.userData.isCore=true; scene.add(core); bossBeam.userData.core=core;
+            showMessage('極太ビーム！ 撃つ方向は変わらない！',2100);
+            // 発射開始時点で照準方向を固定。ビーム中は他の攻撃へ移らない。
+          }
+        } else if(bossState==='beam_fire'){
+          bossStateTime-=dt;
+          if(bossBeam){bossBeam.scale.x=1+Math.sin(elapsed*35)*0.06;bossBeam.scale.z=1+Math.sin(elapsed*35)*0.06; if(bossBeam.userData.core){bossBeam.userData.core.scale.x=1+Math.sin(elapsed*30)*0.04;}}
+          const start=boss.position.clone().addScaledVector(bossAttackDir,2.0);
+          const rel=player.position.clone().sub(start); const along=rel.dot(bossAttackDir); const perpendicular=rel.clone().addScaledVector(bossAttackDir,-along).length();
+          if(along>0 && along<29 && perpendicular<1.45) damagePlayer(1,'極太ビームに巻き込まれた！');
+          if(bossStateTime<=0){if(bossBeam){scene.remove(bossBeam);if(bossBeam.userData.core)scene.remove(bossBeam.userData.core);bossBeam=null;}bossState='recovery';bossStateTime=1.25;}
+        } else if(bossState==='recovery'){
+          bossStateTime-=dt; boss.position.y=5+Math.sin(elapsed*2)*0.18;
+          ud.wings.forEach(w=>{w.pivot.rotation.z*=0.88;w.pivot.rotation.x*=0.88;});
+          if(bossStateTime<=0){bossState='idle';bossStateTime=0.8+Math.random()*0.7;}
+        }
+      }
+      for (let i=bossProjectiles.length-1;i>=0;i--) {
+        const p=bossProjectiles[i]; p.mesh.position.addScaledVector(p.dir,8*dt); p.life-=dt;
+        if (p.mesh.position.distanceTo(player.position)<1 && invincible<=0) {
+          hp--; $('hp').textContent=hp; invincible=1.2; showMessage('ボスの攻撃を受けた！ HP -1');
+          if (hp<=0) endGame(false);
+          p.life=0;
+        }
+        if (p.life<=0) { scene.remove(p.mesh); bossProjectiles.splice(i,1); }
+      }
+
+      // カメラ追従
+      const smooth = 1 - Math.exp(-3.2 * dt);
+      const portrait = innerHeight > innerWidth;
+      const mobileCamera = touchMode;
+      const cameraHeight = mobileCamera ? (portrait ? 9.5 : 8.2) : 6.5;
+      const cameraBack = mobileCamera ? (portrait ? 15.5 : 13.2) : 10;
+      const targetCamera = new THREE.Vector3(player.position.x,player.position.y+cameraHeight,player.position.z+cameraBack);
+      const targetLook = new THREE.Vector3(player.position.x,player.position.y+(mobileCamera ? 0.35 : 0.5),player.position.z-(mobileCamera ? 2.6 : 2));
+      camera.position.lerp(targetCamera,smooth);
+      cameraLook.lerp(targetLook,smooth);
+      camera.lookAt(cameraLook);
+      if (invincible>0) player.visible = Math.floor(elapsed*12)%2===0; else player.visible=true;
+    }
+
+    function animate() {
+      requestAnimationFrame(animate);
+      const dt=Math.min(clock.getDelta(),0.033);
+      update(dt,clock.elapsedTime);
+      renderer.render(scene,camera);
+    }
+    animate();
+
+    addEventListener('keydown',e=>{
+      if(e.code==='KeyK' && !e.repeat) performPrimaryAction();
+    });
+    addEventListener('resize',()=>{
+      const mobile = matchMedia('(pointer: coarse)').matches || innerWidth <= 820;
+      camera.fov = mobile ? (innerHeight > innerWidth ? 74 : 68) : 62;
+      camera.aspect=innerWidth/innerHeight; camera.updateProjectionMatrix();
+      renderer.setSize(innerWidth,innerHeight);
+      renderer.domElement.style.width = '100vw'; renderer.domElement.style.height = '100dvh';
+      renderer.setPixelRatio(Math.min(devicePixelRatio, mobile ? 1.5 : 2));
+    });
+  </script>
+</body>
+</html>
